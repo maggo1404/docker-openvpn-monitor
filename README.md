@@ -1,15 +1,17 @@
-# ruimarinho/openvpn-monitor
+# openvpn-monitor Docker image
 
 [![build status][github-image]][github-url]
-[![ruimarinho/openvpn-monitor][docker-stars-image]][docker-hub-url]  [![ruimarinho/openvpn-monitor][docker-pulls-image]][docker-hub-url]
 
-The trusted multi-platform [web-based OpenVPN Monitor](http://openvpn-monitor.openbytes.ie) docker image.
+Multi-platform Docker image of the [web-based OpenVPN Monitor](https://github.com/furlongm/openvpn-monitor), published to the GitHub Container Registry:
+
+```
+docker pull ghcr.io/maggo1404/openvpn-monitor:latest
+```
 
 * `amd64` (`x86_64`)
 * `arm64` (`aarch64`, `armv8`)
-* `arm32v7` (`armv7`)
-* `arm32v6` (`armv6`)
-* `i386`
+
+The bundled openvpn-monitor version is pinned in [`requirements.txt`](requirements.txt) (installed directly from its GitHub release tag). Dependabot checks it, the Python packages, the base images and the GitHub Actions every Friday evening and opens pull requests for updates; see [`.github/dependabot.yml`](.github/dependabot.yml).
 
 ## What is OpenVPN Monitor?
 
@@ -29,19 +31,21 @@ Note: if you're running OpenVPN in a container as well, allow for external conne
 management 0.0.0.0 5555
 ```
 
-All settings of OpenVPN Monitor can be dynamically configured via environment variables (thanks to confd) without having to create a new image or bind-mounting the configuration file.
+All settings of OpenVPN Monitor can be dynamically configured via environment variables (rendered by `generate-config.py` at container start) without having to create a new image or bind-mounting the configuration file.
 
 The environment variable are organized into two groups:
 
-- `OPENVPNMONITOR_DEFAULT_<PROPERTY>`: populates the global `[OpenVPN-Monitor]` section.
-- `OPENVPNMONITOR_SITES_<INDEX>_<PROPERTY>`: populates each site section. **Note: if property contains underscores, like `datetime_format` and `show_disconnect`, you must pass those properties without the underscore. See example below.**
+- `OPENVPNMONITOR_DEFAULT_<PROPERTY>`: populates the global `[openvpn-monitor]` section.
+- `OPENVPNMONITOR_SITES_<INDEX>_<PROPERTY>`: populates each site section (the section is named after `ALIAS`, otherwise `Site <INDEX>`). **Note: if property contains underscores, like `datetime_format` and `show_disconnect`, you must pass those properties without the underscore. See example below.**
 
-By default, GeoIP is automatically available (no additional download step is required). For this reason, the location of the `geoip_data` file is hardcoded in the configuration file. The `datetime_format` defaults to `%d/%m/%Y %H:%M:%S` if none is provided. Everything else must be set and there is no whitelist of property names. This ensures compatibility of this image with future versions of OpenVPN monitor without too much maintenance.
+If the image was built with a MaxMind licence key, the GeoLite2 database is included and `geoip_data` is set automatically. The `datetime_format` defaults to `%d/%m/%Y %H:%M:%S` if none is provided. Everything else must be set and there is no whitelist of property names. This ensures compatibility of this image with future versions of OpenVPN monitor without too much maintenance.
+
+If no `OPENVPNMONITOR_*` variable is set, the configuration file is not touched, so you can also bind-mount your own file to `/etc/openvpn-monitor/openvpn-monitor.conf`.
 
 So a minimal and accessible, yet non-functional, version of OpenVPN Monitor can be reduced to:
 
 ```
-docker run -p 80:80 --rm ruimarinho/openvpn-monitor
+docker run -p 80:80 --rm ghcr.io/maggo1404/openvpn-monitor
 ```
 
 Let's add some configuration, including changing the page name, adding a logo, some geolocation features and two sites - one that connects to a running TCP OpenVPN server and another one to an UDP server.
@@ -54,7 +58,7 @@ docker run --name openvpn-monitor \
   -e OPENVPNMONITOR_DEFAULT_LATITUDE=-37 \
   -e OPENVPNMONITOR_DEFAULT_LOGO=logo.jpg \
   -e OPENVPNMONITOR_DEFAULT_LONGITUDE=144 \
-  -e OPENVPNMONITOR_DEFAULT_MAPS=True \
+  -e OPENVPNMONITOR_DEFAULT_ENABLEMAPS=True \
   -e OPENVPNMONITOR_DEFAULT_MAPSHEIGHT=500 \
   -e OPENVPNMONITOR_DEFAULT_SITE=Test \
   -e OPENVPNMONITOR_SITES_0_ALIAS=UDP \
@@ -66,23 +70,26 @@ docker run --name openvpn-monitor \
   -e OPENVPNMONITOR_SITES_1_HOST=openvpn-udp \
   -e OPENVPNMONITOR_SITES_1_NAME=TCP \
   -e OPENVPNMONITOR_SITES_1_PORT=5555 \
-  -p 80:80 ruimarinho/openvpn-monitor
+  -p 80:80 ghcr.io/maggo1404/openvpn-monitor
 ```
 
 Now OpenVPN Monitor should be accessible via http://127.0.0.1:80.
 
-*Note that for the `logo.jpg` to be readable, you need to bind-mount it or pass an URL instead. Also, the datetime format needs to be escaped as shown above (suing two %).*
+*Note that for the `logo.jpg` to be readable, you need to bind-mount it or pass an URL instead. The datetime format may be written with single `%` or, as in older versions of this image, escaped as `%%`.*
 
-## Supported Docker versions
+## Building
 
-This image is officially supported on Docker version 1.12, with support for older versions provided on a best-effort basis.
+```
+docker build -t openvpn-monitor .
+# with GeoIP data:
+MAXMIND_LICENSE_KEY=... docker build --secret id=maxmind_license_key,env=MAXMIND_LICENSE_KEY -t openvpn-monitor .
+```
+
+The GitHub Actions workflow builds every push and pull request and publishes images from `master` and tags to `ghcr.io`. Set the repository secret `MAXMIND_LICENSE_KEY` to include the GeoLite2 database.
 
 ## License
 
 MIT
 
-[docker-hub-url]: https://hub.docker.com/r/ruimarinho/openvpn-monitor
-[docker-pulls-image]: https://img.shields.io/docker/pulls/ruimarinho/openvpn-monitor.svg?style=flat-square
-[docker-stars-image]: https://img.shields.io/docker/stars/ruimarinho/openvpn-monitor.svg?style=flat-square
-[github-image]: https://github.com/ruimarinho/docker-openvpn-monitor/workflows/build/badge.svg
-[github-url]: https://github.com/ruimarinho/docker-openvpn-monitor/actions
+[github-image]: https://github.com/maggo1404/docker-openvpn-monitor/actions/workflows/build.yaml/badge.svg
+[github-url]: https://github.com/maggo1404/docker-openvpn-monitor/actions

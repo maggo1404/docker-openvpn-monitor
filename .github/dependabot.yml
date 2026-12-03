@@ -1,0 +1,42 @@
+# Dependabot: checks every Friday evening (18:00 Europe/Berlin) and opens
+# pull requests for outdated or vulnerable dependencies.
+#
+# Security updates (PRs for packages with known vulnerabilities) additionally
+# need "Dependabot alerts" and "Dependabot security updates" to be enabled in
+# Settings -> Code security of the repository.
+version: 2
+
+updates:
+  # openvpn-monitor (GitHub release tag) and gunicorn in requirements.txt
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Europe/Berlin
+    groups:
+      python-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # Base images in the Dockerfile (python, node)
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Europe/Berlin
+
+  # Actions used in .github/workflows
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Europe/Berlin
+    groups:
+      github-actions:
+        patterns: ["*"]

@@ -1,38 +1,54 @@
-FROM python:slim
+# syntax=docker/dockerfile:1
 
-ARG UPSTREAM_VERSION
-ARG MAXMIND_LICENSE_KEY
+# ---------------------------------------------------------------------------
+# Stage 1: fetch openvpn-monitor from GitHub (version from requirements.txt)
+# and build its JavaScript/CSS assets. Runs on the build host only, its
+# output is architecture independent.
+# ---------------------------------------------------------------------------
+FROM --platform=$BUILDPLATFORM node:24-trixie AS source
 
-ENV GOPATH /go
-ENV PATH /go/bin:$PATH
+COPY requirements.txt /tmp/requirements.txt
 
-RUN mkdir -p ${GOPATH}/src ${GOPATH}/bin
+RUN set -eu; \
+  spec="$(sed -n 's/^git+\(.*\)#egg=openvpn-monitor$/\1/p' /tmp/requirements.txt)"; \
+  repo="${spec%@*}"; ref="${spec##*@}"; \
+  echo "Fetching ${repo} at ${ref}"; \
+  git clone --depth 1 --branch "${ref}" "${repo}" /src; \
+  rm -rf /src/.git; \
+  cd /src; \
+  yarn install --production --non-interactive --no-lockfile \
+    --modules-folder openvpn_monitor/static/dist; \
+  yarn cache clean
 
-RUN apt-get update \
-  && apt-get install -y git software-properties-common wget \
-  && add-apt-repository ppa:longsleep/golang-backports \
-  && apt-get install -y golang-go
+# ---------------------------------------------------------------------------
+# Stage 2: runtime image
+# ---------------------------------------------------------------------------
+FROM python:3.14-slim-trixie
 
-RUN go get -v -u github.com/kelseyhightower/confd \
-  && rm -rf /go/src/github.com/kelseyhightower/confd \
-  && pip install gunicorn \
-  && mkdir /openvpn-monitor \
-  && wget -O - https://github.com/furlongm/openvpn-monitor/archive/${UPSTREAM_VERSION}.tar.gz | tar -C /openvpn-monitor --strip-components=1 -zxvf - \
-  && cp /openvpn-monitor/openvpn-monitor.conf.example /openvpn-monitor/openvpn-monitor.conf \
-  && pip install /openvpn-monitor \
-  && mkdir -p /var/lib/GeoIP/ \
-  && wget -O - "https://download.maxmind.com/app/geoip_download?edition_id=GeoLite2-City&license_key=$MAXMIND_LICENSE_KEY&suffix=tar.gz" | tar -C /var/lib/GeoIP/ --strip-components=1 -zxvf - \
-  && rm -rf /var/lib/apt/lists/ \
-  && rm -rf /usr/lib/go-1.11 \
-  && rm -rf $GOPATH/src
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    OPENVPNMONITOR_CONFIG_FILE=/etc/openvpn-monitor/openvpn-monitor.conf
 
-COPY confd /etc/confd
-COPY entrypoint.sh /
+COPY --from=source /src /tmp/openvpn-monitor
+COPY requirements.txt /tmp/requirements.txt
 
-WORKDIR /openvpn-monitor
+RUN set -eu; \
+  grep -v '#egg=openvpn-monitor$' /tmp/requirements.txt > /tmp/requirements-extra.txt; \
+  pip install /tmp/openvpn-monitor -r /tmp/requirements-extra.txt; \
+  rm -rf /tmp/openvpn-monitor /tmp/requirements*.txt
+
+# GeoLite2 database (optional). Pass the MaxMind licence key as a build secret:
+#   docker build --secret id=maxmind_license_key,env=MAXMIND_LICENSE_KEY .
+COPY download-geoip.py /tmp/download-geoip.py
+RUN --mount=type=secret,id=maxmind_license_key \
+  python /tmp/download-geoip.py && rm /tmp/download-geoip.py
+
+COPY generate-config.py entrypoint.sh /usr/local/bin/
 
 EXPOSE 80
 
-ENTRYPOINT ["/entrypoint.sh"]
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
-CMD ["gunicorn", "openvpn-monitor", "--bind", "0.0.0.0:80"]
+CMD ["gunicorn", "openvpn_monitor.app:application", "--bind", "0.0.0.0:80"]
