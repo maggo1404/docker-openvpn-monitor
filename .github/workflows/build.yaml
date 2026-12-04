@@ -15,7 +15,41 @@ env:
   IMAGE_NAME: ${{ github.repository_owner }}/openvpn-monitor
 
 jobs:
+  test:
+    name: Build & smoke test (amd64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Lint shell scripts
+        run: shellcheck entrypoint.sh tests/*.sh
+
+      - name: Check Python scripts
+        run: python3 -m py_compile generate-config.py download-geoip.py tests/*.py
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build test image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: openvpn-monitor:test
+          cache-from: |
+            type=gha,scope=test
+            type=gha
+          cache-to: type=gha,scope=test,mode=max
+
+      - name: Run smoke tests
+        timeout-minutes: 10
+        run: tests/smoke-test.sh openvpn-monitor:test
+
   build:
+    name: Build multi-platform image${{ github.event_name != 'pull_request' && ' & push' || '' }}
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read

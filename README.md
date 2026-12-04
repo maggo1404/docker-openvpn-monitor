@@ -85,7 +85,13 @@ docker build -t openvpn-monitor .
 MAXMIND_LICENSE_KEY=... docker build --secret id=maxmind_license_key,env=MAXMIND_LICENSE_KEY -t openvpn-monitor .
 ```
 
-The GitHub Actions workflow builds every push and pull request and publishes images from `master` and tags to `ghcr.io`. Set the repository secret `MAXMIND_LICENSE_KEY` to include the GeoLite2 database.
+Smoke tests (config generation, web UI, static assets and a fake OpenVPN management interface) can be run locally against any image:
+
+```
+tests/smoke-test.sh openvpn-monitor
+```
+
+The GitHub Actions workflow builds every push and pull request, runs the smoke tests against the amd64 image, builds all platforms and publishes images from `master` and tags to `ghcr.io`. Set the repository secret `MAXMIND_LICENSE_KEY` to include the GeoLite2 database.
 
 ## License
 
