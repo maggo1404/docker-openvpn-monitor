@@ -144,7 +144,21 @@ jobs:
             org.opencontainers.image.title=openvpn-monitor
             org.opencontainers.image.description=Multi-platform Docker image of openvpn-monitor ${{ steps.upstream.outputs.version }}
 
+      # The secret's content is not part of Docker's build cache key: this
+      # value makes the GeoIP download run again when the key is added or
+      # removed, and once a week to renew the database.
+      - name: GeoIP cache key
+        id: geoip
+        env:
+          HAS_KEY: ${{ secrets.MAXMIND_LICENSE_KEY != '' }}
+        run: |
+          if [ "${HAS_KEY}" = true ]; then state=with-key; else state=no-key; fi
+          echo "refresh=${state}-$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+          echo "has_key=${HAS_KEY}" >> "$GITHUB_OUTPUT"
+          echo "MaxMind licence key set: ${HAS_KEY}"
+
       - name: Build and push multi-platform image
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -152,7 +166,18 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            GEOIP_REFRESH=${{ steps.geoip.outputs.refresh }}
           secrets: |
             maxmind_license_key=${{ secrets.MAXMIND_LICENSE_KEY }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Check GeoIP database in the published image
+        if: github.event_name != 'pull_request' && steps.geoip.outputs.has_key == 'true'
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+        run: |
+          for platform in linux/amd64 linux/arm64; do
+            docker run --rm --platform "${platform}" --entrypoint ls "${IMAGE}" -l /var/lib/GeoIP/GeoLite2-City.mmdb
+          done
