@@ -40,9 +40,17 @@ RUN set -eu; \
   rm -rf /tmp/openvpn-monitor /tmp/requirements*.txt
 
 # GeoLite2 database (optional). Pass the MaxMind licence key as a build secret:
-#   docker build --secret id=maxmind_license_key,env=MAXMIND_LICENSE_KEY .
+#   docker build --secret id=maxmind_license_key,env=MAXMIND_LICENSE_KEY \
+#     --build-arg GEOIP_REFRESH="with-key-$(date -u +%G-W%V)" .
+# The content of a secret is not part of the build cache key, so a layer
+# built without the key would be reused even after the key is added.
+# GEOIP_REFRESH (no secret in it) must change whenever the download should
+# run again: the workflow sets it to "with-key-<week>"/"no-key-<week>", so
+# adding the key takes effect at once and the database is renewed weekly.
 COPY download-geoip.py /tmp/download-geoip.py
+ARG GEOIP_REFRESH=none
 RUN --mount=type=secret,id=maxmind_license_key \
+  echo "GeoIP refresh: ${GEOIP_REFRESH}" && \
   python /tmp/download-geoip.py && rm /tmp/download-geoip.py
 
 COPY generate-config.py entrypoint.sh /usr/local/bin/
