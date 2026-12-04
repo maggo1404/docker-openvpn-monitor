@@ -69,7 +69,9 @@ for name in server client; do
     -CA "${PKI}/ca.crt" -CAkey "${PKI}/ca.key" -CAcreateserial \
     -extfile "${PKI}/ext.cnf" -extensions "${name}" -out "${PKI}/${name}.crt" 2>/dev/null
 done
-docker run --rm -v "${PKI}:/pki" "${SERVER_IMAGE}" openvpn --genkey --secret /pki/ta.key >/dev/null 2>&1
+# run as the calling user, so that the key file is not owned by root (CI runners are not root)
+docker run --rm --user "$(id -u):$(id -g)" -v "${PKI}:/pki" "${SERVER_IMAGE}" \
+  openvpn --genkey --secret /pki/ta.key >/dev/null 2>&1
 echo s3cret > "${PKI}/mgmt.pw"
 chmod 644 "${PKI}"/*
 
