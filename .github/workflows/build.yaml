@@ -47,9 +47,60 @@ jobs:
         timeout-minutes: 10
         run: tests/smoke-test.sh openvpn-monitor:test
 
+  e2e:
+    name: End-to-end test with OpenVPN ${{ matrix.oldest }} and latest
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        oldest: ['2.4.8']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build test image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: openvpn-monitor:test
+          cache-from: |
+            type=gha,scope=test
+            type=gha
+
+      - name: Build OpenVPN ${{ matrix.oldest }} and the latest OpenVPN release
+        id: openvpn
+        timeout-minutes: 20
+        run: |
+          echo "oldest=$(tests/build-openvpn.sh '${{ matrix.oldest }}' e2e-openvpn:oldest | tail -n1)" >> "$GITHUB_OUTPUT"
+          echo "latest=$(tests/build-openvpn.sh latest e2e-openvpn:latest | tail -n1)" >> "$GITHUB_OUTPUT"
+
+      - name: Server ${{ steps.openvpn.outputs.oldest }}, client ${{ steps.openvpn.outputs.oldest }}
+        if: ${{ !cancelled() && steps.openvpn.outcome == 'success' }}
+        timeout-minutes: 10
+        run: tests/e2e-test.sh openvpn-monitor:test e2e-openvpn:oldest e2e-openvpn:oldest
+
+      - name: Server ${{ steps.openvpn.outputs.latest }}, client ${{ steps.openvpn.outputs.latest }}
+        if: ${{ !cancelled() && steps.openvpn.outcome == 'success' }}
+        timeout-minutes: 10
+        run: tests/e2e-test.sh openvpn-monitor:test e2e-openvpn:latest e2e-openvpn:latest
+
+      - name: Server ${{ steps.openvpn.outputs.latest }}, client ${{ steps.openvpn.outputs.oldest }}
+        if: ${{ !cancelled() && steps.openvpn.outcome == 'success' }}
+        timeout-minutes: 10
+        run: tests/e2e-test.sh openvpn-monitor:test e2e-openvpn:latest e2e-openvpn:oldest
+
+      - name: Server ${{ steps.openvpn.outputs.oldest }}, client ${{ steps.openvpn.outputs.latest }}
+        if: ${{ !cancelled() && steps.openvpn.outcome == 'success' }}
+        timeout-minutes: 10
+        run: tests/e2e-test.sh openvpn-monitor:test e2e-openvpn:oldest e2e-openvpn:latest
+
   build:
     name: Build multi-platform image${{ github.event_name != 'pull_request' && ' & push' || '' }}
-    needs: test
+    needs: [test, e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: read

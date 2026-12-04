@@ -91,7 +91,15 @@ Smoke tests (config generation, web UI, static assets and a fake OpenVPN managem
 tests/smoke-test.sh openvpn-monitor
 ```
 
-The GitHub Actions workflow builds every push and pull request, runs the smoke tests against the amd64 image, builds all platforms and publishes images from `master` and tags to `ghcr.io`. Set the repository secret `MAXMIND_LICENSE_KEY` to include the GeoLite2 database.
+End-to-end tests run the image against a real OpenVPN server with a real client: in three rounds the client connects, pings through the tunnel while the page is polled, and is disconnected with the monitor's Disconnect button, by a clean exit and by being killed. Server and monitor must keep running without errors. OpenVPN is compiled from its official source (`latest` = newest stable release):
+
+```
+tests/build-openvpn.sh 2.4.8 e2e-openvpn:old
+tests/build-openvpn.sh latest e2e-openvpn:new
+tests/e2e-test.sh openvpn-monitor e2e-openvpn:new e2e-openvpn:old   # server, client
+```
+
+The GitHub Actions workflow builds every push and pull request, runs the smoke tests against the amd64 image, runs the end-to-end tests with OpenVPN 2.4.8 and the latest release (every server/client combination), builds all platforms and publishes images from `master` and tags to `ghcr.io` only if all tests pass. Set the repository secret `MAXMIND_LICENSE_KEY` to include the GeoLite2 database.
 
 ## License
 
